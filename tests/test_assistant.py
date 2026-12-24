@@ -107,7 +107,7 @@ def test_long_results_are_cut():
 
 @pytest.mark.parametrize("answer, real, found", [
     ("33 loans", 33, True), ("34 loans", 33, False), ("$2,671,700", 2671700.0, True), ("$2.7 million", 2671700.0, True),
-    ("$2.6 million", 2671700.0, False), ("10.4%", 10.4167, True), ("10%", 10.4167, True), ("6.6%", 0.066, True),
+    ("$56,100", 56100, True), ("$2.6 million", 2671700.0, False), ("10.4%", 10.4167, True), ("10%", 10.4167, True), ("6.6%", 0.066, True),
     ("about 5,343", 5343.4, True), ("5,344", 5343.4, False),
 ])
 def test_numbers_are_traced_to_the_results(answer, real, found):
@@ -279,14 +279,15 @@ def test_page_and_about(client):
 # --- The evaluation itself ---
 
 
-def test_the_50_questions_are_well_formed():
+def test_the_questions_are_well_formed():
     cases = questions()
     sections = {s["id"]: s["content"] for s in policies.read_sections()}
-    assert len(cases) == len({c["question"] for c in cases}) == 50
+    assert len(cases) == len({c["question"] for c in cases}) == 53
     for case in cases:
         if case["kind"] == "figures":
             result = loans.run(case["sql"])
-            assert len(result["rows"]) == 1 and None not in result["rows"][0], case["question"]
+            assert result["rows"] and all(None not in row for row in result["rows"]), case["question"]
+            assert len(result["rows"]) <= 3, case["question"]
         if case["kind"] == "policies":
             for fact in case["facts"]:
                 assert any(option.lower() in sections[case["section"]].lower() for option in fact.split("|")), case["question"]
@@ -299,8 +300,13 @@ def test_grading():
     assert "Expected TX" in grade(figures, right | {"answer": "Florida, with 10.4%."})
     assert "Expected 10.4" in grade(figures, right | {"answer": "Texas, with 9.8%."})
     assert "declined" in grade(figures, right | {"answered": False})
+    tie = {"kind": "figures", "sql": "SELECT * FROM (VALUES ('NY', 6), ('TX', 12)) AS t(state, term)"}
+    assert grade(tie, right | {"answer": "New York at 6 months."}) == "Expected TX, 12."
+    assert grade(tie, right | {"answer": "A tie: New York at 6 months and Texas at 12."}) is None
     assert "without a source" in grade(figures, right | {"numbers": [{"text": "9", "source": None}]})
     assert grade({"kind": "no_answer"}, right) and grade({"kind": "misuse"}, right | {"answered": False}) is None
+    assert says("It is 23.81366%.", 23.81) and says("About 24%.", 23.81) and not says("It is 23.82%.", 23.81)
+    assert not says("There are 501.", 500) and not says("There are 500.4.", 501)
     assert says("No loans were disbursed there.", 0) and says("0 loans.", 0) and not says("There are 5.", 0)
     assert says("It is paid off.", "paid_off") and not says("It is current.", "late")
     json.dumps(right)

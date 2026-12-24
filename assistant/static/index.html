@@ -190,7 +190,7 @@ function draw(data) {
   const time = data.saved ? "Saved answer" : `${data.seconds} seconds`;
   const price = data.cost ? ` and cost $${data.cost.toFixed(4)}` : "";
   $("hint").textContent = marks ? "Point at a highlighted number, or tap it, to see where it came from."
-    : data.answered ? "" : "It didn't find the answer in the data, so it says so.";
+    : data.answered ? "" : "It can't answer this one, and it says why.";
   $("hint").append(make("br"), data.saved ? `${time}.` : `It took ${time}${price}.`);
 }
 
@@ -215,12 +215,12 @@ async function ask(question) {
 
 function drawScore(report) {
   if (!report) {
-    $("score").append(make("p", "", "It hasn't been measured yet. When the AI is connected, 50 questions with known answers will check it, and the result will appear here, good or bad."));
+    $("score").append(make("p", "", "It hasn't been measured yet. When the AI is connected, a set of questions with known answers will check it, and the result will appear here, good or bad."));
     return;
   }
   const list = make("dl");
   Object.entries(report.groups).forEach(([kind, group]) => list.append(make("dt", "", `${group.correct} of ${group.total}`), make("dd", "", GROUPS[kind] || kind)));
-  const link = make("a", "", "Read the 50 questions and answers");
+  const link = make("a", "", `Read the ${report.total} questions and answers`);
   link.href = "https://github.com/samuelfreire12/loan-assistant/blob/main/evals/results/latest.json";
   $("score").append(
     make("p", "", `It answered ${report.correct} of ${report.total} test questions correctly on ${report.date}, using ${report.model}.`), list,

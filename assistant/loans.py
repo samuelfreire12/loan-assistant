@@ -54,7 +54,8 @@ def check(sql: str) -> str:
 def plain(value):
     """Turn database values into what JSON can hold, without losing decimals."""
     if isinstance(value, Decimal):
-        return float(value)
+        # 56100.00 becomes 56100, so the model does not write "$56,100.0".
+        return int(value) if value == value.to_integral_value() else float(value)
     return value.isoformat() if isinstance(value, date) else value
 
 

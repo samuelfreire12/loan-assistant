@@ -24,7 +24,7 @@ PRICES = {
 }
 
 # Change it when the prompt, the tools or the data change: saved answers stop being used.
-VERSION = "1"
+VERSION = "3"
 
 MAX_QUESTION_LENGTH = 300
 QUESTIONS_PER_DAY = 100

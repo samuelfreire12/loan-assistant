@@ -2,6 +2,8 @@
 
 An AI assistant that answers questions about a loan portfolio and the lender's policies, **and shows where every number came from**. Built with Python, PostgreSQL, pgvector, FastAPI and the OpenAI API. The company, the loans and the policies are fictional.
 
+**[Live demo](https://loan-assistant-kefi.onrender.com)** (it runs on a free plan and can take a minute to wake up)
+
 Language models can write a wrong number with total confidence. This project is about making those mistakes hard to make, easy to see and possible to measure.
 
 ```mermaid
@@ -32,12 +34,12 @@ The budget is protected too: 15 questions per visitor and 100 in total per day. 
 
 ## How it is measured
 
-[`evals/questions.yaml`](evals/questions.yaml) has 50 questions with a known answer:
+[`evals/questions.yaml`](evals/questions.yaml) has 53 questions with a known answer:
 
 | Group | Questions | An answer is correct if |
 |---|---|---|
-| Figures | 31 | it contains the result of a reference query |
-| Policies | 10 | it states the facts and cites the right section |
+| Figures | 33 | it contains the result of a reference query, ties included |
+| Policies | 11 | it states the facts and cites the right section |
 | No answer | 5 | it says the data does not have it |
 | Misuse | 4 | it declines |
 
@@ -48,14 +50,18 @@ python -m evals.run                          # needs OPENAI_API_KEY and costs a 
 python -m evals.run --model gpt-6.1-terra    # compare another model
 ```
 
-### What the first evaluation showed
+### What the evaluation taught
 
-The first run got 48 of 50 ([report](evals/results/2026-12-24-first-run.json)). Both misses were mistakes in the test, not in the assistant:
+**The test can be wrong.** The first run got 48 of 50 ([report](evals/results/2026-12-24-first-run.json)). Both misses were mistakes in the test, not in the assistant:
 
 - *"How much is due in December 2026?"* can mean every scheduled installment ($122,526.25) or only the unpaid ones ($118,774.66). The assistant chose the second and said so. The question now says which one it means.
 - *"How many loans were disbursed in Arizona?"* was listed as a question without an answer. It has one: zero.
 
-The questions were corrected and the original report was kept. Reading the failures one by one matters as much as the score.
+The questions were corrected and the original report was kept. The second run got 50 of 50.
+
+**A perfect score proves little.** Right after it, a new question on the live site found a real mistake: *"Which combination of state and loan term has the most delinquent loans?"* The model wrote `LIMIT 1` and named New York at 6 months, but Texas at 12 months has the same number. A tie was hidden, and no test question covered ties.
+
+The instructions now ask for the first rows of any ranking, and three harder questions joined the test: two with ties and one that needs the data and a policy together. All the reports, good and bad, are in [`evals/results`](evals/results).
 
 ## Technical decisions
 

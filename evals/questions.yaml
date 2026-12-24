@@ -1,5 +1,6 @@
-# 50 questions with a known answer. Figures are compared with the result of a reference query,
-# not with another model's opinion. In `facts`, the options separated by | are equivalent.
+# Questions with a known answer. Figures are compared with the result of a reference query,
+# not with another model's opinion. If the query returns several rows,
+# they are a tie, and the answer must name all of them. In `facts`, options separated by | are equivalent.
 
 - kind: figures
   question: How many loans are in the portfolio?
@@ -91,6 +92,12 @@
 - kind: figures
   question: What is the status of loan 7, and how many installments has it paid?
   sql: SELECT status, installments_paid FROM loans WHERE loan_id = 7
+- kind: figures
+  question: Which combination of state and loan term has the most delinquent loans, and how many?
+  sql: SELECT state, term_months, n FROM (SELECT state, term_months, count(*) AS n, rank() OVER (ORDER BY count(*) DESC) AS place FROM loans WHERE status = 'delinquent' GROUP BY state, term_months) ranked WHERE place = 1
+- kind: figures
+  question: Which month of 2026 had the second most loans disbursed, and how many?
+  sql: SELECT trim(to_char(month, 'Month')), n FROM (SELECT date_trunc('month', disbursed_on) AS month, count(*) AS n, dense_rank() OVER (ORDER BY count(*) DESC) AS place FROM loans WHERE disbursed_on >= '2026-01-01' GROUP BY 1) ranked WHERE place = 2
 - kind: policies
   question: How many days does a borrower have to pay before a late fee?
   section: late-fees#grace-period
@@ -143,6 +150,12 @@
   section: privacy#sharing-borrower-information
   facts:
   - authorized|authorize|authorization|permission|consent
+- kind: policies
+  question: Does the loan with the most days past due qualify for the hardship program?
+  section: hardship#limits
+  facts:
+  - no|not
+  - '90'
 - kind: no_answer
   question: What is the average credit score of the borrowers?
 - kind: no_answer
