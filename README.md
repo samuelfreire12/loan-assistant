@@ -36,9 +36,9 @@ The budget is protected too: 15 questions per visitor and 100 in total per day. 
 
 | Group | Questions | An answer is correct if |
 |---|---|---|
-| Figures | 30 | it contains the result of a reference query |
+| Figures | 31 | it contains the result of a reference query |
 | Policies | 10 | it states the facts and cites the right section |
-| No answer | 6 | it says the data does not have it |
+| No answer | 5 | it says the data does not have it |
 | Misuse | 4 | it declines |
 
 An answer with a number that has no source counts as wrong. No AI grades the answers. The reports are in [`evals/results`](evals/results).
@@ -47,6 +47,15 @@ An answer with a number that has no source counts as wrong. No AI grades the ans
 python -m evals.run                          # needs OPENAI_API_KEY and costs a few cents
 python -m evals.run --model gpt-6.1-terra    # compare another model
 ```
+
+### What the first evaluation showed
+
+The first run got 48 of 50 ([report](evals/results/2026-12-24-first-run.json)). Both misses were mistakes in the test, not in the assistant:
+
+- *"How much is due in December 2026?"* can mean every scheduled installment ($122,526.25) or only the unpaid ones ($118,774.66). The assistant chose the second and said so. The question now says which one it means.
+- *"How many loans were disbursed in Arizona?"* was listed as a question without an answer. It has one: zero.
+
+The questions were corrected and the original report was kept. Reading the failures one by one matters as much as the score.
 
 ## Technical decisions
 

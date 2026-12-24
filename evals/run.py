@@ -33,6 +33,8 @@ def questions() -> list[dict]:
 
 def says(answer: str, expected) -> bool:
     """Does the answer contain the expected value? Rounded numbers count."""
+    if expected == 0 and re.search(r"\b(no|none|zero)\b", answer, re.IGNORECASE):
+        return True
     if isinstance(expected, (int, float)):
         return any(same(*read(m), Decimal(str(expected))) for m in NUMBER.finditer(answer))
     options = [str(expected).replace("_", " "), STATES.get(expected, str(expected))]
@@ -80,6 +82,7 @@ def summarize(results: list[dict], model: str) -> dict:
     return {
         "model": model,
         "date": datetime.now(timezone.utc).date().isoformat(),
+        "time": datetime.now(timezone.utc).strftime("%H%M"),
         "correct": sum(g["correct"] for g in groups.values()),
         "total": len(results),
         "groups": dict(groups),
@@ -116,7 +119,7 @@ def main():
     if options.only is None:
         text = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
         (FOLDER / "results").mkdir(exist_ok=True)
-        (FOLDER / "results" / f"{report['date']}-{options.model}.json").write_text(text, encoding="utf-8")
+        (FOLDER / "results" / f"{report['date']}-{report['time']}-{options.model}.json").write_text(text, encoding="utf-8")
         if options.model == MODEL:  # the page only shows results of the model it uses
             (FOLDER / "results" / "latest.json").write_text(text, encoding="utf-8")
     db.close()

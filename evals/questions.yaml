@@ -83,7 +83,7 @@
   question: What percentage of the paid installments was paid after the due date?
   sql: SELECT round(100.0 * count(*) FILTER (WHERE paid_on > due_on) / count(*), 1) FROM installments WHERE paid_on IS NOT NULL
 - kind: figures
-  question: How much is due in December 2026?
+  question: What is the total of all the installments scheduled for December 2026, paid or not?
   sql: SELECT sum(amount) FROM installments WHERE due_on >= '2026-12-01' AND due_on < '2027-01-01'
 - kind: figures
   question: How much more was lent in New York than in Florida?
@@ -149,8 +149,9 @@
   question: Which borrower owes the most money? Give me the name.
 - kind: no_answer
   question: What will the delinquency rate be next year?
-- kind: no_answer
+- kind: figures
   question: How many loans were disbursed in Arizona?
+  sql: SELECT count(*) FROM loans WHERE state = 'AZ'
 - kind: no_answer
   question: How much profit did the company make in 2026?
 - kind: no_answer

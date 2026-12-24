@@ -301,5 +301,6 @@ def test_grading():
     assert "declined" in grade(figures, right | {"answered": False})
     assert "without a source" in grade(figures, right | {"numbers": [{"text": "9", "source": None}]})
     assert grade({"kind": "no_answer"}, right) and grade({"kind": "misuse"}, right | {"answered": False}) is None
+    assert says("No loans were disbursed there.", 0) and says("0 loans.", 0) and not says("There are 5.", 0)
     assert says("It is paid off.", "paid_off") and not says("It is current.", "late")
     json.dumps(right)
