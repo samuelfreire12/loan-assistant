@@ -1,8 +1,3 @@
-"""Tests without AI: a scripted model takes the decisions, and everything else is real.
-
-They need the database created by `python -m scripts.setup_database`.
-"""
-
 import json
 
 import psycopg
@@ -16,8 +11,6 @@ from evals.run import grade, questions, says
 
 
 class Script:
-    """A model that follows a list of tool calls and remembers what it was told."""
-
     name = "script"
 
     def __init__(self, *steps):
@@ -43,9 +36,6 @@ def client(monkeypatch):
     monkeypatch.setattr(main, "OPENAI_API_KEY", "")
     main.model.cache_clear()
     return TestClient(main.app)
-
-
-# --- The SQL written by the model ---
 
 
 @pytest.mark.parametrize("sql", [
@@ -87,7 +77,6 @@ def test_everything_else_is_refused(sql):
     "DELETE FROM lending.loans", "UPDATE lending.loans SET amount = 0", "SELECT * FROM app.answers", "CREATE TABLE x (a int)",
 ])
 def test_the_database_user_cannot_do_it_either(sql):
-    """If the parser had a bug, the permissions would still stop the query."""
     with psycopg.connect(config.READER_DATABASE_URL) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(sql)
 
@@ -100,9 +89,6 @@ def test_slow_queries_are_stopped(monkeypatch):
 def test_long_results_are_cut():
     result = loans.run("SELECT * FROM installments")
     assert len(result["rows"]) == loans.MAX_ROWS and result["more_rows"]
-
-
-# --- Numbers and their source ---
 
 
 @pytest.mark.parametrize("answer, real, found", [
@@ -124,9 +110,6 @@ def test_dates_and_policies_are_sources():
     section = {"id": "a#b", "content": "The fee is 5%, with a minimum of $15."}
     traced = numbers.trace("15 on June 3, 2026", "", [{"rows": [["2026-06-03"]]}], [section])
     assert [n["source"] for n in traced] == [{"section": "a#b"}] + [{"query": 0, "row": 0, "column": 0}] * 2
-
-
-# --- The conversation with the model ---
 
 
 def test_answer_with_its_evidence():
@@ -173,7 +156,7 @@ def test_search_combines_meaning_and_words():
     sections = policies.read_sections()
     target = [s["id"] for s in sections].index("hardship#what-it-offers")
 
-    def embed(texts):  # a fake embedding where the question is close to one section
+    def embed(texts):
         if len(texts) == 1:
             return [[1.0] + [0.0] * 1535]
         return [[1.0 if i == target else 0.1, 1.0 - (i == target)] + [0.0] * 1534 for i in range(len(texts))]
@@ -186,7 +169,6 @@ def test_search_combines_meaning_and_words():
 
 
 def test_the_openai_adapter(monkeypatch):
-    """The real library against a local server that answers like OpenAI."""
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -231,9 +213,6 @@ def test_the_openai_adapter(monkeypatch):
     assert [item.get("type") for item in second["input"]] == [None, "reasoning", "function_call", "function_call_output"]
 
 
-# --- The page and its limits ---
-
-
 def test_every_example_works(client):
     for question, example in EXAMPLES.items():
         result = client.post("/ask", json={"question": question}).json()
@@ -259,7 +238,7 @@ def test_limits_per_visitor_and_per_day(client, monkeypatch):
 
     assert [ask(f"question {i}", "1.1.1.1") for i in range(3)] == [200, 200, 429]
     assert [ask(f"other {i}", "2.2.2.2") for i in range(2)] == [200, 429]
-    assert ask("question 0", "2.2.2.2") == 200  # saved answers do not count
+    assert ask("question 0", "2.2.2.2") == 200
 
 
 def test_bad_questions_and_failures(client, monkeypatch):
@@ -274,9 +253,6 @@ def test_page_and_about(client):
     assert "then check the work" in client.get("/").text
     about = client.get("/about").json()
     assert about["examples"] == list(EXAMPLES) and about["live"] is False
-
-
-# --- The evaluation itself ---
 
 
 def test_the_questions_are_well_formed():

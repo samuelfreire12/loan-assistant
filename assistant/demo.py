@@ -1,8 +1,3 @@
-"""Recorded steps for the example questions, used while there is no AI key.
-
-The SQL and the searches are real; only the decisions of the model are written by hand.
-"""
-
 import json
 
 from assistant.llm import Call, Turn

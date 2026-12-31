@@ -1,5 +1,3 @@
-"""Answers a question: the model chooses tools, and this code runs them and checks the result."""
-
 import json
 import time
 
@@ -53,7 +51,6 @@ TOOLS = [
 
 
 def ask(question: str, model) -> dict:
-    """Return the answer with everything needed to check it."""
     started, cost = time.perf_counter(), 0.0
     instructions = INSTRUCTIONS.format(tables=loans.describe_tables())
     items: list = [{"role": "user", "content": question}]

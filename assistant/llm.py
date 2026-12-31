@@ -1,5 +1,3 @@
-"""The language model. This is the only file that knows about OpenAI."""
-
 import json
 from dataclasses import dataclass, field
 
@@ -8,8 +6,6 @@ from assistant.config import EMBEDDING_MODEL, MODEL, OPENAI_API_KEY, PRICES, REA
 
 @dataclass
 class Call:
-    """A tool the model wants to use."""
-
     id: str
     name: str
     arguments: dict
@@ -18,7 +14,7 @@ class Call:
 @dataclass
 class Turn:
     calls: list[Call]
-    items: list = field(default_factory=list)  # what the model said, to send back in the next turn
+    items: list = field(default_factory=list)
     text: str = ""
     cost: float = 0.0
 
@@ -48,7 +44,7 @@ class OpenAIModel:
             if item.type == "function_call":
                 try:
                     arguments = json.loads(item.arguments)
-                except ValueError:  # the answer was cut in the middle
+                except ValueError:
                     arguments = {}
                 calls.append(Call(item.call_id, item.name, arguments))
         return Turn(calls, list(response.output), response.output_text, cost_of(self.name, response.usage))

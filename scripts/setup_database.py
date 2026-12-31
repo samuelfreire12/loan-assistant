@@ -1,11 +1,3 @@
-"""Creates the tables, loads the synthetic data and creates the read-only user.
-
-Usage:  python -m scripts.setup_database
-
-It is safe to repeat: it replaces the data and gives the read-only user a new password,
-which it writes in your .env file. Run it only on this project's own database.
-"""
-
 import secrets
 import sys
 from urllib.parse import quote
@@ -28,7 +20,6 @@ def create_tables(cur):
 
 
 def create_reader(cur, database: str) -> str:
-    """Create or update the user that runs the SQL written by the model."""
     password = secrets.token_urlsafe(24)
     user = sql.Identifier(READER)
     exists = cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (READER,)).fetchone()
@@ -37,13 +28,11 @@ def create_reader(cur, database: str) -> str:
     cur.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(database), user))
     cur.execute(sql.SQL("GRANT USAGE ON SCHEMA lending TO {}").format(user))
     cur.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA lending TO {}").format(user))
-    # Nobody but the owner may use the application's schema.
     cur.execute("REVOKE ALL ON SCHEMA app FROM PUBLIC")
     return password
 
 
 def reader_url(password: str) -> str:
-    """The same address as DATABASE_URL, with the read-only user."""
     rest = DATABASE_URL.split("://", 1)[1].split("@", 1)[-1]
     return f"postgresql://{READER}:{quote(password, safe='')}@{rest}"
 

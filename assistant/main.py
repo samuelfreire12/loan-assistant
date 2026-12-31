@@ -1,5 +1,3 @@
-"""The web page and its API."""
-
 import hashlib
 import json
 import logging
@@ -13,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from assistant import agent, db
 from assistant.config import (
-    MAX_QUESTION_LENGTH, MODEL, OPENAI_API_KEY, QUESTIONS_PER_DAY, QUESTIONS_PER_VISITOR, ROOT, VERSION,
+    MAX_QUESTION_LENGTH, OPENAI_API_KEY, QUESTIONS_PER_DAY, QUESTIONS_PER_VISITOR, ROOT, VERSION,
 )
 from assistant.demo import EXAMPLES, RecordedModel, normalize
 
@@ -71,7 +69,6 @@ def about():
 def ask(body: Question, request: Request) -> dict:
     """Answer a question about the portfolio or the policies, and show the work behind the answer."""
     question = " ".join(body.question.split())
-    # The same question gets the saved answer, which is free and instant.
     key = hashlib.sha256(f"{VERSION}|{model().name}|{normalize(question)}".encode()).hexdigest()
     with db.owner().connection() as conn:
         saved = conn.execute("SELECT answer FROM app.answers WHERE key = %s", (key,)).fetchone()
@@ -94,9 +91,7 @@ def ask(body: Question, request: Request) -> dict:
 
 
 def take_turn(request: Request) -> None:
-    """Count the question against the daily limits, which protect the budget."""
     today = datetime.now(timezone.utc).date()
-    # Render puts the visitor's address in this header. Only a daily hash of it is stored.
     address = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or str(request.client and request.client.host)
     visitor = hashlib.sha256(f"{today}|{address}".encode()).hexdigest()[:16]
     limits = [

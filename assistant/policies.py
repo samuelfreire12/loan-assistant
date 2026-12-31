@@ -1,9 +1,3 @@
-"""Finds the policy sections that can answer a question.
-
-Two searches are combined: by meaning (pgvector) and by words (PostgreSQL full text).
-Meaning finds "can I skip a payment?"; words find exact terms such as "charge-off".
-"""
-
 import re
 
 from assistant.config import ROOT
@@ -13,7 +7,6 @@ RESULTS = 4
 
 
 def read_sections() -> list[dict]:
-    """Split each policy file into sections, one per heading."""
     sections = []
     for path in sorted((ROOT / "policies").glob("*.md")):
         head, *parts = re.split(r"^## ", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
@@ -28,7 +21,6 @@ def read_sections() -> list[dict]:
 
 
 def save_sections(embed=None) -> int:
-    """Store the sections, with their embeddings when a model is available."""
     sections = read_sections()
     vectors = embed([f"{s['title']}\n{s['content']}" for s in sections]) if embed else [None] * len(sections)
     with owner().connection() as conn, conn.cursor() as cur:
@@ -49,7 +41,6 @@ SEARCH = """
         LIMIT 10
     ),
     question AS (
-        -- Any word can match; the ranking rewards sections that match more of them.
         SELECT replace(plainto_tsquery('english', %(text)s)::text, '&', '|')::tsquery AS words
     ),
     by_words AS (
@@ -59,7 +50,6 @@ SEARCH = """
         ORDER BY place
         LIMIT 10
     )
-    -- Reciprocal rank fusion: a section that is near the top of both lists wins.
     SELECT s.id, s.title, s.content
     FROM (SELECT * FROM by_meaning UNION ALL SELECT * FROM by_words) found
     JOIN app.policy_sections s USING (id)

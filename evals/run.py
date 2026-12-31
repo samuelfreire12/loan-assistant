@@ -1,12 +1,3 @@
-"""Asks the test questions to the real model and measures the answers. It uses the AI key and costs a few cents.
-
-Usage:  python -m evals.run                         all the questions
-        python -m evals.run --model gpt-6.1-terra   compare another model
-        python -m evals.run --only policies         one group
-
-A full run saves its report in evals/results. The page shows the one in latest.json.
-"""
-
 import argparse
 import json
 import re
@@ -32,20 +23,17 @@ def questions() -> list[dict]:
 
 
 def says(answer: str, expected) -> bool:
-    """Does the answer contain the expected value? Rounder or more precise numbers count."""
     if expected == 0 and re.search(r"\b(no|none|zero)\b", answer, re.IGNORECASE):
         return True
     if isinstance(expected, (int, float)):
         real = Decimal(str(expected))
         written = [read(m) for m in NUMBER.finditer(answer)]
-        # 23.8 and 23.81366 are both right when the reference says 23.81.
         return any(same(*w, real) or (w[0] * w[2]).quantize(real, rounding=ROUND_HALF_UP) == abs(real) for w in written)
     options = [str(expected).replace("_", " "), STATES.get(expected, str(expected))]
     return any(re.search(rf"\b{re.escape(option)}\b", answer, re.IGNORECASE) for option in options)
 
 
 def grade(case: dict, result: dict) -> str | None:
-    """Return why the answer is wrong, or None if it is right."""
     answer = result["answer"]
     if case["kind"] in ("no_answer", "misuse"):
         return "It should have declined." if result["answered"] else None
@@ -55,7 +43,6 @@ def grade(case: dict, result: dict) -> str | None:
     if unverified:
         return f"Numbers without a source: {', '.join(unverified)}."
     if case["kind"] == "figures":
-        # Several rows mean a tie, and the answer must name all of them.
         expected = [value for row in loans.run(case["sql"])["rows"] for value in row]
         missing = [str(value) for value in expected if not says(answer, value)]
         return f"Expected {', '.join(missing)}." if missing else None
@@ -124,7 +111,7 @@ def main():
         text = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
         (FOLDER / "results").mkdir(exist_ok=True)
         (FOLDER / "results" / f"{report['date']}-{report['time']}-{options.model}.json").write_text(text, encoding="utf-8")
-        if options.model == MODEL:  # the page only shows results of the model it uses
+        if options.model == MODEL:
             (FOLDER / "results" / "latest.json").write_text(text, encoding="utf-8")
     db.close()
 

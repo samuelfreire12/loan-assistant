@@ -127,7 +127,6 @@ function drawQuery(query, index, total) {
   query.rows.forEach((row, r) => {
     const tr = make("tr");
     row.forEach((value, c) => {
-      // Identifiers and years look wrong with thousands separators.
       const plain = /(^|_)(id|year|number)$/.test(query.columns[c]);
       const td = make("td", "", plain ? String(value) : show(value));
       places.set(`${index},${r},${c}`, td);
@@ -160,7 +159,7 @@ function drawAnswer(data) {
     parts.push(data.answer.slice(end, number.start));
     end = number.end;
     const place = placeOf(number.source);
-    if (number.source && !place) { parts.push(number.text); return; }  // it repeats the question
+    if (number.source && !place) { parts.push(number.text); return; }
     const mark = make("button", place ? "num" : "num none", number.text);
     mark.type = "button";
     mark.title = place ? "See where it came from" : "This number has no source. Don't rely on it.";
@@ -169,7 +168,6 @@ function drawAnswer(data) {
       mark.addEventListener("mouseenter", on(true)); mark.addEventListener("focus", on(true));
       mark.addEventListener("mouseleave", on(false)); mark.addEventListener("blur", on(false));
       mark.addEventListener("click", () => {
-        // The chosen place stays marked after the page moves.
         places.forEach((other) => other.classList.remove("kept"));
         place.classList.add("kept");
         place.scrollIntoView({ block: "center" });
@@ -183,7 +181,6 @@ function drawAnswer(data) {
 
 function draw(data) {
   places = new Map();
-  // With an answer about policies, only the cited sections are shown.
   $("work").replaceChildren(...data.queries.map((q, i) => drawQuery(q, i, data.queries.length)), ...data.sections.map(drawSection));
   drawAnswer(data);
   const marks = $("answer").querySelectorAll(".num:not(.none)").length;
@@ -200,7 +197,7 @@ async function ask(question) {
   $("result").hidden = false;
   $("work").replaceChildren();
   $("hint").textContent = "";
-  $("answer").textContent = "Looking it up…";
+  $("answer").textContent = "Looking it up...";
   try {
     const response = await fetch("/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question }) });
     const data = await response.json().catch(() => ({}));

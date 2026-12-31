@@ -1,7 +1,3 @@
-# Questions with a known answer. Figures are compared with the result of a reference query,
-# not with another model's opinion. If the query returns several rows,
-# they are a tie, and the answer must name all of them. In `facts`, options separated by | are equivalent.
-
 - kind: figures
   question: How many loans are in the portfolio?
   sql: SELECT count(*) FROM loans
