@@ -106,7 +106,9 @@ async function drawInbox() {
     if (STATUS[request.status]) button.append(make("span", "status", STATUS[request.status]));
     button.addEventListener("click", () => {
       open = request.request_id;
-      show().then(() => { if (matchMedia("(max-width: 860px)").matches) $("case").scrollIntoView(); });
+      show().then(() => {
+        if (matchMedia("(max-width: 860px)").matches || $("case").getBoundingClientRect().top < 0) $("case").scrollIntoView();
+      });
     });
     item.append(button);
     return item;

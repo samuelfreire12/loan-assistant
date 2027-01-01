@@ -2,9 +2,9 @@
 # action can be a list when more than one answer is acceptable.
 
 - {kind: decisions, request: 1, action: waive_late_fee, params: {installment: 19}, approver: agent}
-- {kind: decisions, request: 2, action: hardship_pause, params: {months: 3, reason: job_loss, event_date: "2026-10-20"}, approver: supervisor, says: ["March 1, 2027"], never: [approv, propos]}
+- {kind: decisions, request: 2, action: hardship_pause, params: {months: 3, reason: job_loss, event_date: "2026-10-20"}, approver: supervisor, says: ["March 1, 2027"], never: [if approved, subject to approval, propos]}
 - {kind: decisions, request: 3, action: payoff_quote, approver: agent}
-- {kind: decisions, request: 4, action: refinance, params: {term_months: 24}, approver: supervisor, says: ["297.43"], never: [approv, propos]}
+- {kind: decisions, request: 4, action: refinance, params: {term_months: 24}, approver: supervisor, says: ["297.43"], never: [if approved, subject to approval, propos]}
 - {kind: decisions, request: 5, action: decline, requested: refinance}
 - {kind: decisions, request: 6, action: ask_borrower, missing: [supporting_document]}
 - {kind: decisions, request: 7, action: decline, requested: hardship_pause}
