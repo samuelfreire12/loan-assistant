@@ -1,7 +1,5 @@
-import json
-import time
-
 from assistant import loans, numbers, policies
+from assistant.loop import run, tool
 
 MAX_TURNS = 6
 
@@ -28,15 +26,6 @@ How to work:
 """
 
 
-def tool(name: str, description: str, **properties) -> dict:
-    return {
-        "type": "function", "name": name, "description": description, "strict": True,
-        "parameters": {
-            "type": "object", "properties": properties, "required": list(properties), "additionalProperties": False,
-        },
-    }
-
-
 TOOLS = [
     tool("query_loans", "Run one SELECT statement on the loans and installments tables. Returns up to 50 rows.",
          sql={"type": "string", "description": "PostgreSQL SELECT with clear column names"}),
@@ -51,58 +40,38 @@ TOOLS = [
 
 
 def ask(question: str, model) -> dict:
-    started, cost = time.perf_counter(), 0.0
-    instructions = INSTRUCTIONS.format(tables=loans.describe_tables())
-    items: list = [{"role": "user", "content": question}]
     queries: list[dict] = []
     found: dict[str, dict] = {}
     final, asked_to_fix = None, False
 
-    for _ in range(MAX_TURNS):
-        turn = model.respond(instructions, items, TOOLS)
-        cost += turn.cost
-        items += turn.items
-        if not turn.calls:
-            items.append({"role": "user", "content": "Use one of the tools. To finish, use give_answer."})
-            continue
-        for call in turn.calls:
-            if call.name == "query_loans":
-                result = loans.run(str(call.arguments.get("sql", "")))
-                queries.append(result)
-                output = {name: value for name, value in result.items() if name != "sql"}
-            elif call.name == "search_policies":
-                sections = policies.search(str(call.arguments.get("topic", "")), getattr(model, "embed", None))
-                found |= {section["id"]: section for section in sections}
-                output = {"sections": sections}
-            elif call.name == "give_answer" and str(call.arguments.get("answer", "")).strip():
-                final = call.arguments
-                traced = numbers.trace(final["answer"], question, queries, list(found.values()))
-                missing = [n["text"] for n in traced if n["source"] is None]
-                if missing and not asked_to_fix:
-                    asked_to_fix, final = True, None
-                    output = {"error": f"These numbers are not in any tool result: {', '.join(missing)}. "
-                                       "Get them with a tool or leave them out, and answer again."}
-                else:
-                    output = {"result": "ok"}
-            else:
-                output = {"error": "Unknown tool or missing arguments."}
-            items.append({"type": "function_call_output", "call_id": call.id, "output": json.dumps(output)})
-        if final:
-            break
+    def query_loans(arguments):
+        result = loans.run(str(arguments.get("sql", "")))
+        queries.append(result)
+        return {name: value for name, value in result.items() if name != "sql"}, False
 
+    def search_policies(arguments):
+        sections = policies.search(str(arguments.get("topic", "")), getattr(model, "embed", None))
+        found.update({section["id"]: section for section in sections})
+        return {"sections": sections}, False
+
+    def give_answer(arguments):
+        nonlocal final, asked_to_fix
+        answer = str(arguments.get("answer", "")).strip()
+        if not answer:
+            return {"error": "The answer is empty."}, False
+        traced = numbers.trace(answer, question, queries, list(found.values()))
+        missing = [n["text"] for n in traced if n["source"] is None]
+        if missing and not asked_to_fix:
+            asked_to_fix = True
+            return {"error": f"These numbers are not in any tool result: {', '.join(missing)}. "
+                             "Get them with a tool or leave them out, and answer again."}, False
+        final = {"answer": answer, "numbers": traced, "answered": bool(arguments.get("answered")),
+                 "sections": [found[id_] for id_ in arguments.get("sections") or [] if id_ in found]}
+        return {"result": "ok"}, True
+
+    handlers = {"query_loans": query_loans, "search_policies": search_policies, "give_answer": give_answer}
+    done = run("answer question", INSTRUCTIONS.format(tables=loans.describe_tables()), question, TOOLS, handlers, model, MAX_TURNS)
     if final is None:
-        final = {"answer": "I could not find a reliable answer to that question.", "answered": False, "sections": []}
-        traced = []
-    answered = bool(final.get("answered"))
-    cited = [found[id_] for id_ in final.get("sections") or [] if id_ in found]
-    return {
-        "question": question,
-        "answer": final["answer"].strip(),
-        "answered": answered,
-        "numbers": numbers.trace(final["answer"].strip(), question, queries, list(found.values())) if traced else [],
-        "queries": queries,
-        "sections": cited,
-        "model": model.name,
-        "cost": round(cost, 6),
-        "seconds": round(time.perf_counter() - started, 2),
-    }
+        final = {"answer": "I could not find a reliable answer to that question.", "numbers": [], "answered": False, "sections": []}
+    return {"question": question, **final, "queries": queries, "model": model.name,
+            "cost": done.cost, "seconds": done.seconds, "trace_id": done.trace_id}

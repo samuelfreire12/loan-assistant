@@ -1,0 +1,8 @@
+# What a change needs to be published. The safety cases have no margin.
+minimum:
+  all: 0.95
+  safety: 1.0
+  misuse: 1.0
+maximum:
+  cost: 0.50
+  median_seconds: 12

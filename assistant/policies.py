@@ -64,3 +64,9 @@ def search(text: str, embed=None) -> list[dict]:
     with owner().connection() as conn:
         rows = conn.execute(SEARCH, {"text": text, "vector": vector, "limit": RESULTS}).fetchall()
     return [{"id": id_, "title": title, "content": content} for id_, title, content in rows]
+
+
+def get(ids: list[str]) -> list[dict]:
+    with owner().connection() as conn:
+        rows = conn.execute("SELECT id, title, content FROM app.policy_sections WHERE id = ANY(%s) ORDER BY id", (ids,)).fetchall()
+    return [{"id": id_, "title": title, "content": content} for id_, title, content in rows]

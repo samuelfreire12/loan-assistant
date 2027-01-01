@@ -8,3 +8,6 @@ The program pauses payments for up to 3 months. Interest keeps accruing at half 
 
 ## Limits
 A loan can enter the hardship program only once. Loans that are more than 90 days past due do not qualify.
+
+## After the pause
+Every unpaid installment moves forward, and the first one is due when the pause ends. The interest of the pause is added to the last installment.

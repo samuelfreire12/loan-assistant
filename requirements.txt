@@ -4,3 +4,5 @@ psycopg[binary,pool]==3.3.11
 python-dotenv==1.2.4
 openai==3.76.1
 sqlglot==30.41.0
+mcp==2.4.1
+opentelemetry-sdk==1.46.2

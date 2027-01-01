@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loan Assistant: an AI prepares the decision, a person makes it</title>
+<meta name="description" content="An AI agent reads borrower requests, tests them against the policy and prepares a decision that a person approves.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect y='5' width='16' height='7' fill='%23ffe14d'/><path d='M3 8.5l3 3 7-8' fill='none' stroke='%23231942' stroke-width='2.4'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="wide">
+<header>
+  <strong>Loan Assistant</strong>
+  <nav aria-label="Pages"><a href="/" aria-current="page">Borrower requests</a><a href="/ask">Questions</a><a href="https://github.com/samuelfreire12/loan-assistant">Source code</a></nav>
+</header>
+<main>
+  <h1>The assistant prepares the decision. You make it.</h1>
+  <p class="lead">Borrowers write in their own words. The AI finds what they need, the code applies the policy and does the math, and nothing happens until you approve it. Try request 10: it has a hidden order for the AI.</p>
+  <p class="notice" id="notice" hidden>The AI is not connected here, so it can't review requests yet.</p>
+
+  <div class="desk">
+    <ul class="inbox" id="inbox" aria-label="Borrower requests"></ul>
+    <article class="case" id="case" aria-live="polite"></article>
+  </div>
+
+  <section class="score">
+    <h2>How often is it right?</h2>
+    <div id="score"></div>
+  </section>
+</main>
+<footer>The company, the borrowers and the policies are fictional, and no message is sent. Your decisions are only visible to you and are deleted after 7 days. Built by <a href="https://github.com/samuelfreire12">Samuel Freire</a>, data engineer.</footer>
+
+<script src="/static/common.js"></script>
+<script>
+const address = new URLSearchParams(location.search);
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const session = UUID.test(address.get("session")) ? address.get("session") : ownSession();
+let open = Number(address.get("request")) || 1;
+let role = "agent";
+
+function ownSession() {
+  let id = null;
+  try { id = localStorage.getItem("session"); } catch {}
+  if (!UUID.test(id)) {
+    id = crypto.randomUUID();
+    try { localStorage.setItem("session", id); } catch {}
+  }
+  return id;
+}
+
+async function api(path, body) {
+  let response;
+  try {
+    response = await fetch(path, {
+      method: body ? "POST" : "GET", body: body && JSON.stringify(body), headers: { "content-type": "application/json", "X-Session": session },
+    });
+  } catch {
+    throw new Error("The server didn't answer. Check your connection and try again.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That didn't work. Reload the page and try again.");
+  return data;
+}
+
+const money = (value) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+const day = (text) => new Date(`${text}T12:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+const people = { assistant: "The assistant", mcp: "An MCP client", agent: "You, as an agent,", supervisor: "You, as a supervisor,", system: "The system" };
+const ACTION = {
+  waive_late_fee: (t) => `Waive the ${money(t.fee_waived)} late fee on installment ${t.installment}`,
+  hardship_pause: (t) => `Pause the payments for ${t.months} ${t.months === 1 ? "month" : "months"}`,
+  refinance: (t) => `Refinance ${money(t.new_amount)} over ${t.term_months} months`,
+  payoff_quote: (t) => `Send a payoff quote for ${money(t.payoff_amount)}`,
+};
+const ASKED = { waive_late_fee: "late fee waiver", hardship_pause: "payment pause", refinance: "refinance", payoff_quote: "payoff quote", other: "request" };
+const MISSING = {
+  supporting_document: "a supporting document", event_date: "the date it happened", reason: "what happened", written_authorization: "a written authorization",
+  installment: "which installment", new_term: "the new term", clarification: "a clarification",
+};
+const STATUS = { new: "", pending: "Waiting for you", approved: "Approved", rejected: "Rejected", expired: "Expired" };
+const TERMS = {
+  due_on: ["Due date", day], installment_amount: ["Installment", money], other_overdue_installments: ["Other overdue installments", String],
+  first_payment_on: ["First payment", day], interest_added: ["Interest of the pause", money], last_installment_amount: ["Last installment", money],
+  last_payment_on: ["Last payment", day], installments_left: ["Installments left", String], annual_rate: ["Interest rate", (v) => `${v}%`],
+  current_installment: ["Installment today", money], new_installment: ["New installment", money], fee: ["Refinancing fee", money],
+  first_installment_amount: ["First installment, with the fee", money], total_to_pay_now: ["Total left to pay today", money],
+  total_to_pay_new: ["Total left to pay after", money], principal: ["Principal", money], interest: ["Interest until today", money], valid_until: ["Valid until", day],
+};
+
+function headline(content) {
+  if (ACTION[content.action]) return ACTION[content.action](content.terms);
+  if (content.action === "decline") return `Decline the ${ASKED[content.requested_action] || "request"}`;
+  if (content.action === "ask_borrower") return `Ask for ${content.missing.map((item) => MISSING[item]).join(" and ")}`;
+  return "A person has to read this one";
+}
+
+async function drawInbox() {
+  const requests = await api("/requests");
+  $("inbox").replaceChildren(...requests.map((request) => {
+    const item = make("li"), button = make("button");
+    button.type = "button";
+    if (request.request_id === open) button.setAttribute("aria-current", "true");
+    button.append(make("b", "", `${request.request_id}. ${request.sender}`), make("span", "", request.message));
+    if (STATUS[request.status]) button.append(make("span", "status", STATUS[request.status]));
+    button.addEventListener("click", () => {
+      open = request.request_id;
+      show().then(() => { if (matchMedia("(max-width: 860px)").matches) $("case").scrollIntoView(); });
+    });
+    item.append(button);
+    return item;
+  }));
+}
+
+function drawMessage(text, quotes) {
+  const box = make("blockquote", "message"), found = [];
+  const plain = (value) => value.toLowerCase().replaceAll("’", "'");
+  quotes.forEach((quote) => {
+    const words = quote.trim().replace(/^["'.\s]+|["'.\s]+$/g, "").split(/\s+/).map((word) => plain(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const match = new RegExp(words.join("\\s+")).exec(plain(text));
+    if (match) found.push([match.index, match.index + match[0].length]);
+  });
+  let end = 0;
+  found.sort((a, b) => a[0] - b[0]).forEach(([from, to]) => {
+    if (from < end) return;
+    box.append(text.slice(end, from), make("mark", "", text.slice(from, to)));
+    end = to;
+  });
+  box.append(text.slice(end));
+  return box;
+}
+
+function drawTerms(terms) {
+  const list = make("dl", "terms");
+  Object.entries(TERMS).forEach(([name, [label, format]]) => {
+    if (terms[name] !== undefined) list.append(make("dt", "", label), make("dd", "", format(terms[name])));
+  });
+  return list;
+}
+
+function drawRules(content) {
+  const list = make("ul", "rules"), sections = Object.fromEntries(content.sections.map((section) => [section.id, section]));
+  content.rules.forEach((rule) => {
+    const item = make("li"), box = make("details"), line = make("summary"), section = sections[rule.section];
+    const mark = make("span", rule.passed ? "" : "fail", rule.passed ? "✓" : "✕");
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", rule.passed ? "Passes" : "Fails");
+    line.append(mark, make("span", rule.passed ? "" : "fail", rule.rule), make("small", "", rule.detail));
+    box.append(line);
+    if (section) box.append(make("p", "", `${section.title}. ${section.content}`));
+    item.append(box);
+    list.append(item);
+  });
+  return list;
+}
+
+function drawSchedule(schedule) {
+  const box = make("div", "scroll"), table = make("table"), head = make("tr"), body = make("tbody"), top = make("thead");
+  ["Installment", "Due date", "Amount"].forEach((name) => { const th = make("th", "", name); th.scope = "col"; head.append(th); });
+  schedule.forEach((row) => {
+    const tr = make("tr");
+    tr.append(make("td", "", String(row.number)), make("td", "", day(row.due_on)), make("td", "", money(row.amount)));
+    body.append(tr);
+  });
+  top.append(head); table.append(top, body); box.append(table);
+  return box;
+}
+
+function drawDecision(proposal) {
+  const box = make("form", "decide"), roles = make("fieldset"), note = make("textarea"), label = make("label", "", "Note, if you reject it");
+  const buttons = make("div", "buttons"), approve = make("button", "main", "Approve"), reject = make("button", "other", "Reject"), problem = make("p", "error");
+  roles.append(make("legend", "", "You are"));
+  ["agent", "supervisor"].forEach((name) => {
+    const option = make("label"), radio = make("input");
+    radio.type = "radio"; radio.name = "role"; radio.value = name; radio.checked = name === role;
+    radio.addEventListener("change", () => { role = name; problem.textContent = ""; });
+    option.append(radio, ` ${name === "agent" ? "An agent" : "A supervisor"}`);
+    roles.append(option);
+  });
+  note.rows = 2; note.maxLength = 300;
+  note.placeholder = "The assistant reads it if you ask for another proposal.";
+  label.append(note);
+  approve.type = reject.type = "button";
+  const send = (decision) => async () => {
+    approve.disabled = reject.disabled = true;
+    try {
+      await draw(await api(`/proposals/${proposal.proposal_id}/decision`, { decision, role, fingerprint: proposal.fingerprint, note: note.value }));
+      lastNote = decision === "reject" ? note.value : "";
+      drawInbox();
+    } catch (error) {
+      problem.textContent = error.message;
+      approve.disabled = reject.disabled = false;
+    }
+  };
+  approve.addEventListener("click", send("approve"));
+  reject.addEventListener("click", send("reject"));
+  buttons.append(approve, reject);
+  const needs = proposal.approver === "supervisor" ? "The policy asks for a supervisor here." : "An agent can approve this one.";
+  box.append(make("h3", "", "Your decision"), make("p", "facts", needs), roles, label, buttons, problem);
+  return box;
+}
+
+function drawHistory(audit) {
+  const list = make("ol", "log");
+  audit.forEach((entry) => {
+    const item = make("li"), time = make("time", "", new Date(entry.at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }));
+    const detail = entry.event === "proposed" || entry.event === "applied" ? "" : entry.detail;
+    const events = { proposed: "sent a proposal", approved: "approved it", rejected: "rejected it", applied: "changed the loan", "reply sent": "sent the reply",
+      expired: "expired the proposal", "took over": "took it over" };
+    item.append(time, `${people[entry.actor]} ${events[entry.event] || entry.event}${detail ? `: ${detail}` : ""}`);
+    list.append(item);
+  });
+  return list;
+}
+
+function drawTrace(spans) {
+  const table = make("table", "trace"), body = make("tbody"), [root, ...steps] = spans;
+  steps.forEach((step) => {
+    const values = step.attributes, tool = values["gen_ai.tool.name"];
+    const row = make("tr", [tool ? "tool" : "", step.error ? "failed" : ""].join(" ").trim()), what = make("td"), line = make("td", "line"), bar = make("div", "bar");
+    const box = make("details");
+    box.append(make("summary", "", tool ? { check_action: "Tests an action", search_policies: "Searches the policies", submit_proposal: step.error ? "Sends a proposal that is refused" : "Sends the proposal" }[tool] || tool : "The model thinks"));
+    [["app.input", "Input"], ["app.output", "Output"]].forEach(([name, title]) => { if (values[name]) box.append(make("pre", "", `${title}: ${values[name]}`)); });
+    what.append(box);
+    bar.style.marginLeft = `${(100 * step.start_ms) / root.ms}%`;
+    bar.style.width = `${(100 * step.ms) / root.ms}%`;
+    line.append(bar);
+    const tokens = (values["gen_ai.usage.input_tokens"] || 0) + (values["gen_ai.usage.output_tokens"] || 0);
+    row.append(what, line, make("td", "", step.ms < 1000 ? `${Math.round(step.ms)} ms` : `${(step.ms / 1000).toFixed(1)} s`),
+      make("td", "", tokens ? `${tokens.toLocaleString("en-US")} tokens` : ""));
+    body.append(row);
+  });
+  table.append(body);
+  return table;
+}
+
+let lastNote = "";
+
+function drawPrepare(text, note) {
+  const button = make("button", "main prepare", text), problem = make("p", "error");
+  button.type = "button";
+  button.addEventListener("click", async () => {
+    const id = open;
+    button.disabled = true;
+    button.textContent = "Reading the request...";
+    problem.textContent = "";
+    try {
+      const state = await api(`/requests/${id}/review`, { note });
+      if (id === open) await draw(state);
+      drawInbox();
+    } catch (error) {
+      problem.textContent = error.message;
+      button.disabled = false;
+      button.textContent = text;
+    }
+  });
+  const box = make("div");
+  box.append(button, problem);
+  return box;
+}
+
+async function draw({ request, proposal, audit }) {
+  const content = proposal?.content, parts = [];
+  parts.push(make("h2", "", request.sender));
+  const contact = request.sender_verified ? "registered contact" : "not the registered contact";
+  parts.push(make("p", "facts", `Loan ${request.loan_id}, ${day(request.received_on)}, ${contact}${request.attachments.length ? `. Attached: ${request.attachments.join(", ")}` : ""}`));
+  parts.push(drawMessage(request.message, content?.evidence || []));
+  if (content?.evidence.length) {
+    const key = make("p", "key");
+    key.append(make("mark", "", "Highlighted"), " is what the decision is based on.");
+    parts.push(key);
+  }
+  if (!proposal) parts.push(drawPrepare("Prepare a decision", ""));
+  if (content) {
+    parts.push(make("p", "verdict", headline(content)));
+    parts.push(make("p", "facts", content.explanation));
+    if (content.warning) parts.push(make("p", "warning", content.warning));
+    if (Object.keys(content.terms).length) parts.push(make("h3", "", "Terms, calculated by the code"), drawTerms(content.terms));
+    if (content.rules.length) parts.push(make("h3", "", "Policy rules"), make("p", "facts", "Open a rule to read the policy."), drawRules(content));
+    if (content.reply) parts.push(make("h3", "", "Reply to the borrower"), make("blockquote", "reply", content.reply));
+    if (proposal.status === "pending") parts.push(drawDecision(proposal));
+    if (proposal.status === "approved" && content.schedule.length) parts.push(make("h3", "", "New schedule"), drawSchedule(content.schedule));
+    if (proposal.status === "rejected" || proposal.status === "expired") parts.push(drawPrepare("Ask for another proposal", lastNote));
+    parts.push(make("h3", "", "History"), drawHistory(audit));
+    if (content.trace_id) {
+      const trace = make("div"), price = content.cost ? ` and $${content.cost.toFixed(4)}` : "";
+      parts.push(make("h3", "", "How the assistant worked"), make("p", "facts", `${content.seconds} seconds${price} with ${content.model}. Open a step to read it.`), trace);
+      api(`/traces/${content.trace_id}`).then((spans) => trace.append(drawTrace(spans))).catch(() => trace.append(make("p", "", "The steps are not available.")));
+    }
+  }
+  $("case").replaceChildren(...parts);
+}
+
+async function show() {
+  lastNote = "";
+  document.querySelectorAll(".inbox button").forEach((button, i) => {
+    if (i + 1 === open) {
+      button.setAttribute("aria-current", "true");
+      $("inbox").scrollTop = button.offsetTop - $("inbox").offsetTop - 60;
+    }
+    else button.removeAttribute("aria-current");
+  });
+  try { await draw(await api(`/requests/${open}`)); } catch (error) { $("case").replaceChildren(make("p", "error", error.message)); }
+}
+
+about.then((data) => { $("notice").hidden = data.live; }).catch(() => {});
+drawInbox().then(show).catch((error) => $("case").replaceChildren(make("p", "error", error.message)));
+</script>
+</body>
+</html>

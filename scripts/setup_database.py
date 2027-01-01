@@ -55,13 +55,17 @@ def main():
     save_in_env("READER_DATABASE_URL", reader_url(password))
 
     from assistant.policies import save_sections
+    from scripts.migrate import apply_migrations, load_requests
+
+    apply_migrations()
+    requests = load_requests()
 
     embed = None
     if OPENAI_API_KEY:
         from assistant.llm import OpenAIModel
         embed = OpenAIModel().embed
     sections = save_sections(embed)
-    print(f"Done: {loans} loans, {installments} installments and {sections} policy sections"
+    print(f"Done: {loans} loans, {installments} installments, {requests} borrower requests and {sections} policy sections"
           f" ({'with' if embed else 'without'} search by meaning).")
     print("The read-only user is ready. Its address is in .env as READER_DATABASE_URL.")
 

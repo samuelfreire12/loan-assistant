@@ -4,7 +4,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from assistant import agent, config, db, loans, main, numbers, policies
+from assistant import agent, config, db, limits, loans, main, numbers, policies
 from assistant.demo import EXAMPLES, RecordedModel
 from assistant.llm import Call, Turn
 from evals.run import grade, questions, says
@@ -230,8 +230,8 @@ def test_repeated_questions_are_free(client, monkeypatch):
 def test_limits_per_visitor_and_per_day(client, monkeypatch):
     monkeypatch.setattr(main, "OPENAI_API_KEY", "key")
     monkeypatch.setattr(main, "model", RecordedModel)
-    monkeypatch.setattr(main, "QUESTIONS_PER_VISITOR", 2)
-    monkeypatch.setattr(main, "QUESTIONS_PER_DAY", 3)
+    monkeypatch.setattr(limits, "QUESTIONS_PER_VISITOR", 2)
+    monkeypatch.setattr(limits, "QUESTIONS_PER_DAY", 3)
 
     def ask(text, address):
         return client.post("/ask", json={"question": text}, headers={"x-forwarded-for": address}).status_code
@@ -250,7 +250,8 @@ def test_bad_questions_and_failures(client, monkeypatch):
 
 
 def test_page_and_about(client):
-    assert "then check the work" in client.get("/").text
+    assert "You make it" in client.get("/").text and "then check the work" in client.get("/ask").text
+    assert client.get("/static/style.css").status_code == 200
     about = client.get("/about").json()
     assert about["examples"] == list(EXAMPLES) and about["live"] is False
 

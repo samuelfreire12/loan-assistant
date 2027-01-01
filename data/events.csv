@@ -1,0 +1,6 @@
+loan_id,kind,happened_on,detail
+71,late_fee_waived,2025-11-20,Installment 3
+118,late_fee_waived,2026-01-15,Installment 5
+434,late_fee_waived,2026-05-14,Installment 7
+61,hardship_started,2026-07-02,Medical emergency
+99,person_authorized,2026-03-10,Elena Ruiz
